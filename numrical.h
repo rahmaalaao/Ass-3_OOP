@@ -8,10 +8,9 @@
 #include <vector>
 using namespace std;
 
-// Class 1: The Game Board (inherits from bgf::Board<int>)
 class NumericalBoard : public bgf::Board<int> {
 private:
-    set<int> used_numbers; // Stores numbers (1-9) that were already played
+    set<int> used_numbers; 
 
 public:
     NumericalBoard();
@@ -20,11 +19,9 @@ public:
     bool is_win(const bgf::Player<int>& player) const override;
     bool is_draw(const bgf::Player<int>& player) const override;
 
-    // Needed so bgf::RandomPlayer can automatically pick valid moves
     vector<bgf::Move<int>> get_valid_moves(int symbol) const override;
 };
 
-// Class 2: The Console Interface (inherits from bgf::ConsoleUI<int>)
 class NumericalUI : public bgf::ConsoleUI<int> {
 public:
     NumericalUI();

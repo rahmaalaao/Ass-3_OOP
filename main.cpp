@@ -36,7 +36,7 @@ int main() {
             << "   FCAI Board Games Menu\n"
             << "==============================\n"
             << "9. Numerical XO\n"
-            << "2. Obstacle XO\n"
+            << "10. Obstacle XO\n"
             << "0. Exit\n"
             << "Choose a game: ";
 
@@ -49,7 +49,7 @@ int main() {
         if (choice == 9) {
             play_numerical();
         }
-        else if (choice == 2) {
+        else if (choice == 10) {
            play_Obstacles();
         }
         else if (choice == 0) {

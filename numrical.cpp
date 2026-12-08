@@ -3,9 +3,6 @@
 #include <limits>
 using namespace std;
 
-// ==================== NumericalBoard ====================
-
-// Calls the parent Board constructor: 3 rows, 3 cols, filled with 0 (empty)
 NumericalBoard::NumericalBoard() : bgf::Board<int>(3, 3, 0) {}
 
 bool NumericalBoard::update_board(const bgf::Move<int>& move) {
@@ -13,7 +10,6 @@ bool NumericalBoard::update_board(const bgf::Move<int>& move) {
     int y = move.get_y();
     int num = move.get_symbol();
 
-    // 1. Check bounds, empty cell, valid range (1-9), and not already used
     if (!in_bounds(x, y) || board[x][y] != 0 || num < 1 || num > 9) {
         return false;
     }
@@ -21,12 +17,10 @@ bool NumericalBoard::update_board(const bgf::Move<int>& move) {
         return false;
     }
 
-    // 2. Check turn parity: Player 1 (even n_moves) = Odd, Player 2 (odd n_moves) = Even
     bool is_odd_turn = (n_moves % 2 == 0);
     if (is_odd_turn && num % 2 == 0) return false;
     if (!is_odd_turn && num % 2 != 0) return false;
 
-    // 3. Place the number and record it
     board[x][y] = num;
     used_numbers.insert(num);
     ++n_moves;
@@ -34,18 +28,15 @@ bool NumericalBoard::update_board(const bgf::Move<int>& move) {
 }
 
 bool NumericalBoard::is_win(const bgf::Player<int>& /*player*/) const {
-    // Helper lambda: true if all 3 cells are non-zero and sum to 15
     auto check_15 = [](int a, int b, int c) {
         return (a != 0 && b != 0 && c != 0) && (a + b + c == 15);
     };
 
-    // Check all 3 rows and 3 columns
     for (int i = 0; i < 3; ++i) {
         if (check_15(board[i][0], board[i][1], board[i][2])) return true;
         if (check_15(board[0][i], board[1][i], board[2][i])) return true;
     }
 
-    // Check both diagonals
     if (check_15(board[0][0], board[1][1], board[2][2])) return true;
     if (check_15(board[0][2], board[1][1], board[2][0])) return true;
 
@@ -60,7 +51,6 @@ vector<bgf::Move<int>> NumericalBoard::get_valid_moves(int symbol) const {
     vector<bgf::Move<int>> moves;
     bool want_odd = (symbol % 2 != 0);
 
-    // Estimate the maximum possible moves and reserve space to optimize allocations
     int empty_cells = 0;
     for (int i = 0; i < rows; ++i) {
         for (int j = 0; j < columns; ++j) {
@@ -69,14 +59,11 @@ vector<bgf::Move<int>> NumericalBoard::get_valid_moves(int symbol) const {
             }
         }
     }
-    // Each empty cell can have at most 5 possible numbers (odd or even)
     moves.reserve(empty_cells * 5);
 
-    // Loop over every cell on the 3x3 board
     for (int i = 0; i < rows; ++i) {
         for (int j = 0; j < columns; ++j) {
             if (board[i][j] == 0) {
-                // Try every unused odd (1,3,5,7,9) or even (2,4,6,8) number
                 for (int num = (want_odd ? 1 : 2); num <= 9; num += 2) {
                     if (used_numbers.count(num) == 0) {
                         moves.emplace_back(i, j, num);
@@ -88,7 +75,6 @@ vector<bgf::Move<int>> NumericalBoard::get_valid_moves(int symbol) const {
     return moves;
 }
 
-// ==================== NumericalUI ====================
 
 NumericalUI::NumericalUI() : bgf::ConsoleUI<int>(3) {}
 
@@ -100,7 +86,6 @@ array<shared_ptr<bgf::Player<int>>, 2> NumericalUI::setup_players() {
         if (type == bgf::PlayerType::HUMAN) {
             return make_shared<bgf::Player<int>>(name, symbol, bgf::PlayerType::HUMAN);
         }
-        // Uses the framework's built-in RandomPlayer for computer turns
         return make_shared<bgf::RandomPlayer<int>>(name, symbol);
     };
 
