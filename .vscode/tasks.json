@@ -44,6 +44,7 @@
         "${workspaceFolder}\\numrical.cpp",
         "${workspaceFolder}\\XO_Game.cpp",
         "${workspaceFolder}\\Obstacles_Game.cpp",
+        "${workspaceFolder}\\SUS.cpp",
         "-o",
         "${workspaceFolder}\\board_games.exe"
       ],
