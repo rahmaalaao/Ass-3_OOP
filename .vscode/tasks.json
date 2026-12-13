@@ -45,6 +45,7 @@
         "${workspaceFolder}\\XO_Game.cpp",
         "${workspaceFolder}\\Obstacles_Game.cpp",
         "${workspaceFolder}\\SUS.cpp",
+        "${workspaceFolder}\\Four_in_a_row.cpp",
         "-o",
         "${workspaceFolder}\\board_games.exe"
       ],
