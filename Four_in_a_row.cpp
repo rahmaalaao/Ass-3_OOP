@@ -201,7 +201,6 @@ optional<bgf::Move<char>> FourInARowMinimaxPlayer::choose_move() {
         return nullopt;
     }
 
-    // نبحث على نسخة حتى ما نغيّرش اللوحة الحقيقية.
     unique_ptr<bgf::Board<char>> sim_board = current_board->clone();
     if (!sim_board) {
         return nullopt;
@@ -218,7 +217,6 @@ optional<bgf::Move<char>> FourInARowMinimaxPlayer::choose_move() {
             continue;
         }
 
-        // بعد حركة الـAI، الدور التالي للخصم؛ لذلك false.
         int score = minimax(
             *sim_board,
             numeric_limits<int>::lowest(),
@@ -255,7 +253,6 @@ int FourInARowMinimaxPlayer::evaluate_board(
     const char opponent = opponent_symbol();
     int score = 0;
 
-    // Score one group of four cells from the AI's point of view.
     auto evaluate_window = [&](int start_row, int start_col,
                                int row_step, int col_step) {
         int ai_count = 0;
@@ -288,20 +285,19 @@ int FourInARowMinimaxPlayer::evaluate_board(
         }
     };
 
-    // Start at every cell; the bounds checks keep each four-cell window on board.
     for (int row = 0; row < row_count; ++row) {
         for (int col = 0; col < col_count; ++col) {
             if (col + 3 < col_count) {
-                evaluate_window(row, col, 0, 1); // Horizontal
+                evaluate_window(row, col, 0, 1); 
             }
             if (row + 3 < row_count) {
-                evaluate_window(row, col, 1, 0); // Vertical
+                evaluate_window(row, col, 1, 0); 
             }
             if (row + 3 < row_count && col + 3 < col_count) {
-                evaluate_window(row, col, 1, 1); // Down-right diagonal
+                evaluate_window(row, col, 1, 1); 
             }
             if (row + 3 < row_count && col - 3 >= 0) {
-                evaluate_window(row, col, 1, -1); // Down-left diagonal
+                evaluate_window(row, col, 1, -1); 
             }
         }
     }
