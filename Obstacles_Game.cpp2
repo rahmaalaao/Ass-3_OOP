@@ -1,0 +1,361 @@
+
+#include "Obstacles_Game.h"
+#include <algorithm>
+#include <iostream>
+#include <limits>
+#include <random>
+#include <utility>
+
+// ==================== ObstaclesBoard ====================
+
+ObstaclesBoard::ObstaclesBoard()
+    : bgf::Board<char>(6, 6, BLANK)
+{
+}
+
+int ObstaclesBoard::count_empty_cells() const {
+    int count = 0;
+
+    for (int i = 0; i < rows; ++i) {
+        for (int j = 0; j < columns; ++j) {
+            if (board[i][j] == BLANK) {
+                ++count;
+            }
+        }
+    }
+
+    return count;
+}
+
+void ObstaclesBoard::add_obstacles(int count) {
+    std::random_device rd;
+    std::mt19937 gen(rd());
+
+    for (int k = 0; k < count; ++k) {
+        std::vector<std::pair<int, int>> empty_cells;
+
+        for (int i = 0; i < rows; ++i) {
+            for (int j = 0; j < columns; ++j) {
+                if (board[i][j] == BLANK) {
+                    empty_cells.push_back({i, j});
+                }
+            }
+        }
+
+        if (empty_cells.empty()) {
+            break;
+        }
+
+        std::uniform_int_distribution<int> dist(
+            0, static_cast<int>(empty_cells.size()) - 1
+        );
+
+        int index = dist(gen);
+
+        int x = empty_cells[index].first;
+        int y = empty_cells[index].second;
+
+        board[x][y] = OBSTACLE;
+    }
+}
+
+bool ObstaclesBoard::update_board(const bgf::Move<char>& move) {
+    int x = move.get_x();
+    int y = move.get_y();
+    char sym = move.get_symbol();
+
+    if (!in_bounds(x, y) || board[x][y] != BLANK) {
+        return false;
+    }
+
+    board[x][y] = sym;
+    ++n_moves;
+
+    if (n_moves % 2 == 0) {
+        add_obstacles(2);
+    }
+
+    return true;
+}
+
+bool ObstaclesBoard::is_win(const bgf::Player<char>& player) const {
+    char s = player.get_symbol();
+
+    int dx[] = {0, 1, 1, 1};
+    int dy[] = {1, 0, 1, -1};
+
+    for (int i = 0; i < rows; ++i) {
+        for (int j = 0; j < columns; ++j) {
+
+            if (board[i][j] != s) {
+                continue;
+            }
+
+            for (int d = 0; d < 4; ++d) {
+                bool found = true;
+
+                for (int k = 1; k < 4; ++k) {
+                    int x = i + k * dx[d];
+                    int y = j + k * dy[d];
+
+                    if (!in_bounds(x, y) || board[x][y] != s) {
+                        found = false;
+                        break;
+                    }
+                }
+
+                if (found) {
+                    return true;
+                }
+            }
+        }
+    }
+
+    return false;
+}
+
+bool ObstaclesBoard::is_draw(const bgf::Player<char>& player) const {
+    return count_empty_cells() == 0 && !is_win(player);
+}
+
+std::unique_ptr<bgf::Board<char>> ObstaclesBoard::clone() const {
+    return std::make_unique<ObstaclesBoard>(*this);
+}
+
+std::vector<bgf::Move<char>> ObstaclesBoard::get_valid_moves(char symbol) const {
+    std::vector<bgf::Move<char>> moves;
+
+    for (int i = 0; i < rows; ++i) {
+        for (int j = 0; j < columns; ++j) {
+            if (board[i][j] == BLANK) {
+                moves.emplace_back(i, j, symbol);
+            }
+        }
+    }
+
+    return moves;
+}
+
+// ==================== ObstaclesMinimaxPlayer ====================
+
+ObstaclesMinimaxPlayer::ObstaclesMinimaxPlayer(std::string name, char symbol)
+    : bgf::Player<char>(std::move(name), symbol, bgf::PlayerType::AI) {
+}
+
+char ObstaclesMinimaxPlayer::opponent_symbol() const {
+    return (this->symbol == 'X') ? 'O' : 'X';
+}
+
+int ObstaclesMinimaxPlayer::evaluate_board(
+    const bgf::Board<char>& sim_board) const {
+
+    int score = 0;
+
+    int dx[] = {0, 1, 1, 1};
+    int dy[] = {1, 0, 1, -1};
+
+    int values[] = {0, 1, 10, 100, 10000};
+
+    for (int i = 0; i < 6; ++i) {
+        for (int j = 0; j < 6; ++j) {
+
+            for (int d = 0; d < 4; ++d) {
+                int end_x = i + 3 * dx[d];
+                int end_y = j + 3 * dy[d];
+
+                if (end_x < 0 || end_x >= 6 ||
+                    end_y < 0 || end_y >= 6) {
+                    continue;
+                }
+
+                int own = 0;
+                int opponent = 0;
+                bool blocked = false;
+
+                for (int k = 0; k < 4; ++k) {
+                    int x = i + k * dx[d];
+                    int y = j + k * dy[d];
+
+                    char cell = sim_board.get_cell(x, y);
+
+                    if (cell == '#') {
+                        blocked = true;
+                        break;
+                    }
+                    else if (cell == this->symbol) {
+                        ++own;
+                    }
+                    else if (cell == opponent_symbol()) {
+                        ++opponent;
+                    }
+                }
+
+                if (blocked || (own > 0 && opponent > 0)) {
+                    continue;
+                }
+
+                if (own > 0) {
+                    score += values[own];
+                }
+
+                if (opponent > 0) {
+                    score -= values[opponent];
+                }
+            }
+        }
+    }
+
+    return score;
+}
+
+int ObstaclesMinimaxPlayer::minimax(
+    bgf::Board<char>& sim_board,
+    int depth,
+    bool is_maximizing) const {
+
+    bgf::Player<char> self_probe(
+        this->name, this->symbol, bgf::PlayerType::AI
+    );
+
+    bgf::Player<char> opp_probe(
+        "Opponent", opponent_symbol(), bgf::PlayerType::HUMAN
+    );
+
+    if (sim_board.is_win(self_probe)) return 100000 - depth;
+    if (sim_board.is_win(opp_probe)) return depth - 100000;
+    if (sim_board.is_draw(self_probe)) return 0;
+
+    if (depth == 2) {
+        return evaluate_board(sim_board);
+    }
+
+    if (is_maximizing) {
+        int best_score = std::numeric_limits<int>::min();
+
+        for (const auto& move : sim_board.get_valid_moves(this->symbol)) {
+            std::unique_ptr<bgf::Board<char>> next_board = sim_board.clone();
+
+            if (!next_board) continue;
+
+            next_board->update_board(move);
+
+            best_score = std::max(
+                best_score,
+                minimax(*next_board, depth + 1, false)
+            );
+        }
+
+        return best_score;
+    }
+    else {
+        int best_score = std::numeric_limits<int>::max();
+
+        for (const auto& move : sim_board.get_valid_moves(opponent_symbol())) {
+            std::unique_ptr<bgf::Board<char>> next_board = sim_board.clone();
+
+            if (!next_board) continue;
+
+            next_board->update_board(move);
+
+            best_score = std::min(
+                best_score,
+                minimax(*next_board, depth + 1, true)
+            );
+        }
+
+        return best_score;
+    }
+}
+
+std::optional<bgf::Move<char>> ObstaclesMinimaxPlayer::choose_move() {
+    const bgf::Board<char>* board = this->get_board_ptr();
+
+    if (!board) return std::nullopt;
+
+    std::vector<bgf::Move<char>> candidates =
+        board->get_valid_moves(this->symbol);
+
+    if (candidates.empty()) return std::nullopt;
+
+    int best_score = std::numeric_limits<int>::min();
+
+    std::optional<bgf::Move<char>> best_move = std::nullopt;
+
+    for (const auto& move : candidates) {
+        std::unique_ptr<bgf::Board<char>> sim_board = board->clone();
+
+        if (!sim_board) continue;
+
+        sim_board->update_board(move);
+
+        int score = minimax(*sim_board, 0, false);
+
+        if (score > best_score) {
+            best_score = score;
+            best_move = move;
+        }
+    }
+
+    return best_move;
+}
+
+// ==================== ObstaclesConsoleUI ====================
+
+ObstaclesConsoleUI::ObstaclesConsoleUI()
+    : bgf::ConsoleUI<char>(3)
+{
+}
+
+std::array<std::shared_ptr<bgf::Player<char>>, 2>
+ObstaclesConsoleUI::setup_players() {
+
+    auto create_player = [this](const std::string& label, char symbol)
+        -> std::shared_ptr<bgf::Player<char>> {
+
+        std::string name = prompt_player_name(label);
+        bgf::PlayerType type = prompt_player_type(label);
+
+        switch (type) {
+        case bgf::PlayerType::RANDOM:
+            return std::make_shared<bgf::RandomPlayer<char>>(name, symbol);
+
+        case bgf::PlayerType::AI:
+            return std::make_shared<ObstaclesMinimaxPlayer>(name, symbol);
+
+        case bgf::PlayerType::HUMAN:
+        default:
+            return std::make_shared<bgf::Player<char>>(
+                name, symbol, bgf::PlayerType::HUMAN
+            );
+        }
+    };
+
+    return {
+        create_player("Player X", 'X'),
+        create_player("Player O", 'O')
+    };
+}
+
+std::optional<bgf::Move<char>>
+ObstaclesConsoleUI::get_human_move(const bgf::Player<char>& player) {
+
+    int x, y;
+
+    std::cout << "\n" << player.get_name() << " ("
+              << player.get_symbol()
+              << "), enter x and y (0 to 5): ";
+
+    while (!(std::cin >> x >> y) ||
+           x < 0 || x > 5 || y < 0 || y > 5) {
+
+        std::cin.clear();
+
+        std::cin.ignore(
+            std::numeric_limits<std::streamsize>::max(), '\n'
+        );
+
+        std::cout << "Invalid input. Please enter two numbers between 0 and 5: ";
+    }
+
+    return bgf::Move<char>(x, y, player.get_symbol());
+}
