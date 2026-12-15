@@ -62,39 +62,15 @@ bool ultimateBoard::update_board(const bgf::Move<int>& move) {
         return false;
     }
 
-    const int current_board_row = row / 3;
-    const int current_board_col = col / 3;
-    if (small_board_winner(current_board_row, current_board_col) != BLANK ||
-        is_small_board_full(current_board_row, current_board_col)) {
-        return false;
-    }
-
-    if (next_small_board != -1) {
-        const int required_row = next_small_board / 3;
-        const int required_col = next_small_board % 3;
-        const bool required_board_closed =
-            small_board_winner(required_row, required_col) != BLANK ||
-            is_small_board_full(required_row, required_col);
-
-        if (!required_board_closed &&
-            (current_board_row != required_row || current_board_col != required_col)) {
-            return false;
-        }
+    const int small_row = row / 3;
+    const int small_col = col / 3;
+    if (small_board_winner(small_row, small_col) != BLANK ||
+        is_small_board_full(small_row, small_col)) {
+        return false; // Do not play in a small board that is already closed
     }
 
     board[row][col] = symbol;
     ++n_moves;
-
-    const int target = (row % 3) * 3 + (col % 3);
-    const int target_row = target / 3;
-    const int target_col = target % 3;
-    if (small_board_winner(target_row, target_col) != BLANK ||
-        is_small_board_full(target_row, target_col)) {
-        next_small_board = -1;
-    } else {
-        next_small_board = target;
-    }
-
     return true;
 }
 
@@ -130,42 +106,55 @@ std::unique_ptr<bgf::Board<int>> ultimateBoard::clone() const {
 std::vector<bgf::Move<int>> ultimateBoard::get_valid_moves(int symbol) const {
     std::vector<bgf::Move<int>> moves;
 
-    auto add_moves_from_board = [&](int small_row, int small_col) {
-        if (small_board_winner(small_row, small_col) != BLANK ||
-            is_small_board_full(small_row, small_col)) return;
+    // Free-choice variant: any empty cell in any unfinished small board is legal.
+    for (int small_row = 0; small_row < 3; ++small_row) {
+        for (int small_col = 0; small_col < 3; ++small_col) {
+            if (small_board_winner(small_row, small_col) != BLANK ||
+                is_small_board_full(small_row, small_col)) {
+                continue;
+            }
 
-        for (int r = 0; r < 3; ++r) {
-            for (int c = 0; c < 3; ++c) {
-                const int row = small_row * 3 + r;
-                const int col = small_col * 3 + c;
-                if (board[row][col] == BLANK) {
-                    moves.emplace_back(row, col, symbol);
+            for (int r = 0; r < 3; ++r) {
+                for (int c = 0; c < 3; ++c) {
+                    const int row = small_row * 3 + r;
+                    const int col = small_col * 3 + c;
+                    if (board[row][col] == BLANK) {
+                        moves.emplace_back(row, col, symbol);
+                    }
                 }
             }
-        }
-    };
-
-    if (next_small_board != -1) {
-        const int target_row = next_small_board / 3;
-        const int target_col = next_small_board % 3;
-        const bool target_closed =
-            small_board_winner(target_row, target_col) != BLANK ||
-            is_small_board_full(target_row, target_col);
-        if (!target_closed) {
-            add_moves_from_board(target_row, target_col);
-            return moves;
-        }
-    }
-
-    for (int r = 0; r < 3; ++r) {
-        for (int c = 0; c < 3; ++c) {
-            add_moves_from_board(r, c);
         }
     }
     return moves;
 }
 
 ultimateConsoleUI::ultimateConsoleUI() : bgf::ConsoleUI<int>(2) {}
+void ultimateConsoleUI::display_board_matrix(
+    const std::vector<std::vector<int>>& matrix) const {
+    if (matrix.empty() || matrix[0].empty()) return;
+
+    std::cout << "\n      ";
+    for (int col = 0; col < static_cast<int>(matrix[0].size()); ++col) {
+        if (col > 0 && col % 3 == 0) std::cout << "|| ";
+        std::cout << col << "  ";
+    }
+    std::cout << "\n    " << std::string(40, '-') << "\n";
+
+    for (int row = 0; row < static_cast<int>(matrix.size()); ++row) {
+        if (row > 0 && row % 3 == 0) {
+            std::cout << "    " << std::string(40, '=') << "\n";
+        }
+        std::cout << row << " |";
+        for (int col = 0; col < static_cast<int>(matrix[row].size()); ++col) {
+            if (col > 0 && col % 3 == 0) std::cout << "||";
+            const char mark = matrix[row][col] == 1 ? 'X' :
+                              matrix[row][col] == 2 ? 'O' : ' ';
+            std::cout << ' ' << mark << " |";
+        }
+        std::cout << '\n';
+    }
+    std::cout << std::endl;
+}
 
 std::array<std::shared_ptr<bgf::Player<int>>, 2> ultimateConsoleUI::setup_players() {
     std::array<std::shared_ptr<bgf::Player<int>>, 2> players;
@@ -190,23 +179,33 @@ std::array<std::shared_ptr<bgf::Player<int>>, 2> ultimateConsoleUI::setup_player
 
 std::optional<bgf::Move<int>> ultimateConsoleUI::get_human_move(
     const bgf::Player<int>& player) {
-    int row, col;
     const auto* board = player.get_board_ptr();
+    if (!board) return std::nullopt;
 
+    int row, col;
     while (true) {
+        const auto legal_moves = board->get_valid_moves(player.get_symbol());
+        if (legal_moves.empty()) return std::nullopt;
+
         std::cout << "\n" << player.get_name() << " (symbol "
-                  << player.get_symbol() << ") enter row and column (0-8): ";
+                  << (player.get_symbol() == 1 ? 'X' : 'O')
+                  << ") - choose any empty cell, row and column (0-8): ";
+
         if (!(std::cin >> row >> col)) {
             std::cin.clear();
             std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
             std::cout << "Enter two numbers.\n";
             continue;
         }
-        if (board && board->in_bounds(row, col) &&
-            board->get_cell(row, col) == 0) {
-            return bgf::Move<int>(row, col, player.get_symbol());
-        }
-        std::cout << "Invalid or occupied cell. Try again.\n";
+
+        const auto chosen = std::find_if(
+            legal_moves.begin(), legal_moves.end(),
+            [row, col](const bgf::Move<int>& move) {
+                return move.get_x() == row && move.get_y() == col;
+            });
+
+        if (chosen != legal_moves.end()) return *chosen;
+        std::cout << "That cell is occupied or its small board is closed. Try again.\n";
     }
 }
 
