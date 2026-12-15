@@ -34,3 +34,11 @@ public:
     std::array<std::shared_ptr<bgf::Player<int>>, 2> setup_players() override;
     std::optional<bgf::Move<int>> get_human_move(const bgf::Player<int>& player) override;
 };
+
+class ultimateMinimaxPlayer : public bgf::Player<int> {
+    int opp_symbol; // symbol el khasm, 3ashan el AI yaraf yelaab dor meen
+    int minimax(const bgf::Board<int>& board, int depth, int alpha, int beta, bool is_maximizing) const;
+public:
+    ultimateMinimaxPlayer(std::string name, int symbol, int opp_symbol);
+    std::optional<bgf::Move<int>> choose_move() override;
+};

@@ -147,9 +147,9 @@ array<shared_ptr<bgf::Player<int>>, 2> ultimateConsoleUI::setup_players() {
 
     auto create_player = [this](const string& label, int symbol) -> shared_ptr<bgf::Player<int>> {
         string name = prompt_player_name(label);
-        PlayerType type = prompt_player_type(label);
+       bgf::PlayerType type = prompt_player_type(label);
 
-        if (type == PlayerType::HUMAN) {
+        if (type == bgf::PlayerType::HUMAN) {
             return make_shared<bgf::Player<int>>(name, symbol, type);
         } 
         return make_shared<bgf::RandomPlayer<int>>(name, symbol);
@@ -170,3 +170,105 @@ optional<bgf::Move<int>> ultimateConsoleUI::get_human_move(const bgf::Player<int
     return bgf::Move<int>(x, y, player.get_symbol());
 }
 
+ultimateMinimaxPlayer::ultimateMinimaxPlayer(string name, int symbol, int opp_symbol)
+    : bgf::Player<int>(name, symbol, bgf::PlayerType::AI), opp_symbol(opp_symbol) {
+}
+
+// hena bnst5dem clone le kol 7araka badal update w undo
+// 3ashan undo_move bta3 el board bt3mel next_small_board = -1 w da by5arab el simulation
+int ultimateMinimaxPlayer::minimax(const bgf::Board<int>& board, int depth,
+                                   int alpha, int beta, bool is_maximizing) const {
+    bgf::Player<int> me("me", symbol, bgf::PlayerType::AI);         // 3amalna obj lyna
+    bgf::Player<int> opp("opp", opp_symbol, bgf::PlayerType::AI);   // w wa7d ll 5sm
+
+    if (board.is_win(me)) {
+        return 100 + depth;     // kol ma el win a2rab (depth akbar) kol ma a7san
+    }
+    if (board.is_win(opp)) {
+        return -100 - depth;    // lw el 5sm kseb b3mel minus, w el 5asara el ab3a a7san
+    }
+
+    int current = is_maximizing ? symbol : opp_symbol; // lw max yb2a ana ely bel3ab, lw min yb2a el 5sm
+    vector<bgf::Move<int>> moves = board.get_valid_moves(current); // bngeeb kol el 7arakat el mota7a
+
+    // draw aw wasalna lel depth el maximum
+    if (moves.empty() || depth == 0) {
+        return 0;
+    }
+
+    if (is_maximizing) {
+        int best = -1000;
+        for (const auto& m : moves) {                       // hgarab kol el 7arakat el mota7a
+            unique_ptr<bgf::Board<int>> child = board.clone(); // bncopy el board 3ashan mn5arabsh el asly
+            child->update_board(m);                         // bnnafz el 7araka 3ala el nos5a bas
+            best = max(best, minimax(*child, depth - 1, alpha, beta, false)); // a2aren a7san natiga
+            alpha = max(alpha, best);                       // bn7aded a7san 7aga el max 3arfha l7ad dlw2ty
+            if (beta <= alpha) {
+                break;                                      // pruning: el 5sm msh hyseeb el far3 da, f mafeesh fayda nkamel
+            }
+        }
+        return best;
+    }
+    else {
+        int best = 1000;
+        for (const auto& m : moves) {
+            unique_ptr<bgf::Board<int>> child = board.clone();
+            child->update_board(m);
+            best = min(best, minimax(*child, depth - 1, alpha, beta, true)); // el 5sm byakhtar a2al natiga lena
+            beta = min(beta, best);
+            if (beta <= alpha) {
+                break;                                      // pruning: ehna msh hnakhtar el far3 da
+            }
+        }
+        return best;
+    }
+}
+
+optional<bgf::Move<int>> ultimateMinimaxPlayer::choose_move() {
+    const bgf::Board<int>* real_board = get_board_ptr();
+    if (real_board == nullptr) {
+        return nullopt; // bngeeb el board w netakeed enha mawgoda
+    }
+
+    vector<bgf::Move<int>> moves = real_board->get_valid_moves(symbol); // el 7arakat el mota7a ely a2dar a3melha
+    if (moves.empty()) {
+        return nullopt;
+    }
+
+    int best_score = -1000; // a7san nateega wselt leha
+    int best_index = 0;     // a7san nateega makanha feen
+
+    for (int i = 0; i < (int)moves.size(); i++) {               // ngarab kol 7araka
+        unique_ptr<bgf::Board<int>> child = real_board->clone(); // nos5a lel simulation
+        child->update_board(moves[i]);                          // nnafzha 3ala el nos5a
+        int score = minimax(*child, 3, -1000, 1000, false);     // bnfakar 3 mostawyat odam, w b3daha dor el monafes
+                                                                // 3 bas 3ashan el board 81 5ana w mayb2ash be6e2
+
+        if (score > best_score) {                               // n2aren kol el mota7 w n5tar el a7san
+            best_score = score;
+            best_index = i;
+        }
+    }
+    return moves[best_index];
+}
+array<shared_ptr<bgf::Player<int>>, 2> ultimateConsoleUI::setup_players() {
+    array<shared_ptr<bgf::Player<int>>, 2> players; // n3mel la3been
+    int symbols[2] = { 1, 2 };                      // el symbols lazem tkon mo5talfa 3an BLANK
+    string labels[2] = { "Player 1", "Player 2" };
+
+    for (int i = 0; i < 2; i++) {
+        string name = prompt_player_name(labels[i]);         // bns2al 3n el asm
+        bgf::PlayerType type = prompt_player_type(labels[i]);
+
+        if (type == bgf::PlayerType::RANDOM) {               // bn5tar type
+            players[i] = make_shared<bgf::RandomPlayer<int>>(name, symbols[i]); // computer random
+        }
+        else if (type == bgf::PlayerType::AI) {
+            players[i] = make_shared<ultimateMinimaxPlayer>(name, symbols[i], symbols[1 - i]); // ai, w bnb3tlo symbol el 5sm
+        }
+        else {
+            players[i] = make_shared<bgf::Player<int>>(name, symbols[i], bgf::PlayerType::HUMAN); // human
+        }
+    }
+    return players; // el function el adema kant mabtrg3sh 7aga
+}
