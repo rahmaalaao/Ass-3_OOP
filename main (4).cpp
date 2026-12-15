@@ -10,6 +10,7 @@
 #include "SUS.h"
 #include"Four_in_a_row.h"
 #include "Pyramid_Game.h"
+#include "ultimate.h"
 
     void play_numerical() {
     std::cout << "Starting Numerical XO Game...\n";
@@ -96,6 +97,14 @@ void play_Four_in_a_row() {
     game.run();
 }
 
+void play_ultimate() {
+    std::cout << "Starting Ultimate Tic Tac Toe...\n";
+    auto ui = std::make_shared<ultimateConsoleUI>();
+    auto board = std::make_shared<ultimateBoard>();
+    auto players = ui->setup_players();
+    bgf::GameEngine<int> game(board, players, ui);
+    game.run();
+}
 int main() {
     while (true) {
         std::cout << "\n==============================\n"
@@ -103,12 +112,14 @@ int main() {
             << "==============================\n"
             << "1. SUS\n"
             << "2. Four_in_a_row\n"
+            << "3. Ultimate Tic Tac Toe\n"
             << "5. Misère XO\n"
             << "6. Diamond\n"
             << "7. 4×4_Game\n"
             << "8. Pyramid_Game\n"
             << "9. Numerical XO\n"
             << "10. Obstacle XO\n"
+            << "11. Ultimate XO\n"
             << "0. Exit\n"
             << "Choose a game: ";
 
@@ -127,6 +138,9 @@ int main() {
           play_Four_in_a_row();
 
         }
+        else if (choice == 3) {
+            play_ultimate();
+        }
         else if (choice == 9) {
           play_numerical();
 
@@ -135,9 +149,11 @@ int main() {
            play_Obstacles();
 
         }
+        else if (choice == 11) {
+            play_ultimate();
+        }
         else if (choice == 5) {
             play_Misere();
-            
         }
         else if(choice==6){
             play_Diamond();

@@ -3,272 +3,360 @@
 #include <algorithm>
 #include <iostream>
 #include <limits>
-using namespace std;
+#include <utility>
 
-ultimateBoard::ultimateBoard()
-    : bgf::Board<int>(9, 9, BLANK) {
+ultimateBoard::ultimateBoard() : bgf::Board<int>(9, 9, 0) {}
 
+int ultimateBoard::small_board_winner(int small_row, int small_col) const {
+    const int start_row = small_row * 3;
+    const int start_col = small_col * 3;
+
+    for (int i = 0; i < 3; ++i) {
+        if (board[start_row + i][start_col] != BLANK &&
+            board[start_row + i][start_col] == board[start_row + i][start_col + 1] &&
+            board[start_row + i][start_col] == board[start_row + i][start_col + 2]) {
+            return board[start_row + i][start_col];
+        }
+        if (board[start_row][start_col + i] != BLANK &&
+            board[start_row][start_col + i] == board[start_row + 1][start_col + i] &&
+            board[start_row][start_col + i] == board[start_row + 2][start_col + i]) {
+            return board[start_row][start_col + i];
+        }
+    }
+
+    if (board[start_row][start_col] != BLANK &&
+        board[start_row][start_col] == board[start_row + 1][start_col + 1] &&
+        board[start_row][start_col] == board[start_row + 2][start_col + 2]) {
+        return board[start_row][start_col];
+    }
+    if (board[start_row][start_col + 2] != BLANK &&
+        board[start_row][start_col + 2] == board[start_row + 1][start_col + 1] &&
+        board[start_row][start_col + 2] == board[start_row + 2][start_col]) {
+        return board[start_row][start_col + 2];
+    }
+
+    return BLANK;
 }
-bool ultimateBoard::update_board(const bgf::Move<int>& move) {
-    int x = move.get_x();
-    int y = move.get_y();
-    int sym = move.get_symbol();
 
-    if (!in_bounds(x, y) || board[x][y] != BLANK) {
+bool ultimateBoard::is_small_board_full(int small_row, int small_col) const {
+    const int start_row = small_row * 3;
+    const int start_col = small_col * 3;
+
+    for (int r = 0; r < 3; ++r) {
+        for (int c = 0; c < 3; ++c) {
+            if (board[start_row + r][start_col + c] == BLANK) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+bool ultimateBoard::update_board(const bgf::Move<int>& move) {
+    const int row = move.get_x();
+    const int col = move.get_y();
+    const int symbol = move.get_symbol();
+
+    if (!in_bounds(row, col) || board[row][col] != BLANK ||
+        (symbol != 1 && symbol != 2)) {
+        return false;
+    }
+
+    const int current_board_row = row / 3;
+    const int current_board_col = col / 3;
+    if (small_board_winner(current_board_row, current_board_col) != BLANK ||
+        is_small_board_full(current_board_row, current_board_col)) {
         return false;
     }
 
     if (next_small_board != -1) {
-        int small_row = next_small_board / 3;
-        int small_col = next_small_board % 3;
-        if (x / 3 != small_row || y / 3 != small_col) {
-            return false; // Move is not in the correct small board
+        const int required_row = next_small_board / 3;
+        const int required_col = next_small_board % 3;
+        const bool required_board_closed =
+            small_board_winner(required_row, required_col) != BLANK ||
+            is_small_board_full(required_row, required_col);
+
+        if (!required_board_closed &&
+            (current_board_row != required_row || current_board_col != required_col)) {
+            return false;
         }
     }
 
-    board[x][y] = sym;
+    board[row][col] = symbol;
     ++n_moves;
 
-    // Update next_small_board based on the last move
-    next_small_board = (x % 3) * 3 + (y % 3);
+    const int target = (row % 3) * 3 + (col % 3);
+    const int target_row = target / 3;
+    const int target_col = target % 3;
+    if (small_board_winner(target_row, target_col) != BLANK ||
+        is_small_board_full(target_row, target_col)) {
+        next_small_board = -1;
+    } else {
+        next_small_board = target;
+    }
 
     return true;
 }
 
-bool ultimateBoard::undo_move(const bgf::Move<int>& move) {
-    int x = move.get_x();
-    int y = move.get_y();
-
-    if (!in_bounds(x, y) || board[x][y] == BLANK) {
-        return false;
-    }
-
-    board[x][y] = BLANK;
-    --n_moves;
-
-    // Reset next_small_board to -1 (no restriction) after undo
-    next_small_board = -1;
-
-    return true;
-}
-int ultimateBoard::small_board_winner(int row, int col) const {
-    int start_x = row * 3;
-    int start_y = col * 3;
-
-    // Check rows and columns
-    for (int i = 0; i < 3; ++i) {
-        if (board[start_x + i][start_y] != BLANK &&
-            board[start_x + i][start_y] == board[start_x + i][start_y + 1] &&
-            board[start_x + i][start_y] == board[start_x + i][start_y + 2]) {
-            return board[start_x + i][start_y];
-        }
-        if (board[start_x][start_y + i] != BLANK &&
-            board[start_x][start_y + i] == board[start_x + 1][start_y + i] &&
-            board[start_x][start_y + i] == board[start_x + 2][start_y + i]) {
-            return board[start_x][start_y + i];
-        }
-    }
-
-    // Check diagonals
-    if (board[start_x][start_y] != BLANK &&
-        board[start_x][start_y] == board[start_x + 1][start_y + 1] &&
-        board[start_x][start_y] == board[start_x + 2][start_y + 2]) {
-        return board[start_x][start_y];
-    }
-    if (board[start_x][start_y + 2] != BLANK &&
-        board[start_x][start_y + 2] == board[start_x + 1][start_y + 1] &&
-        board[start_x][start_y + 2] == board[start_x + 2][start_y]) {
-        return board[start_x][start_y + 2];
-    }
-
-    return BLANK; // No winner in this small board
-}   
 bool ultimateBoard::is_win(const bgf::Player<int>& player) const {
-    int s = player.get_symbol();
+    const int symbol = player.get_symbol();
 
-    // Check each small board for a win
-    for (int small_row = 0; small_row < 3; ++small_row) {
-        for (int small_col = 0; small_col < 3; ++small_col) {
-            if (small_board_winner(small_row, small_col) == s) {
-                return true;
-            }
-        }
+    for (int i = 0; i < 3; ++i) {
+        if (small_board_winner(i, 0) == symbol &&
+            small_board_winner(i, 1) == symbol &&
+            small_board_winner(i, 2) == symbol) return true;
+        if (small_board_winner(0, i) == symbol &&
+            small_board_winner(1, i) == symbol &&
+            small_board_winner(2, i) == symbol) return true;
     }
 
-    return false;
+    return (small_board_winner(0, 0) == symbol &&
+            small_board_winner(1, 1) == symbol &&
+            small_board_winner(2, 2) == symbol) ||
+           (small_board_winner(0, 2) == symbol &&
+            small_board_winner(1, 1) == symbol &&
+            small_board_winner(2, 0) == symbol);
 }
 
 bool ultimateBoard::is_draw(const bgf::Player<int>& player) const {
-    // The game is a draw if all small boards are filled and no player has won
-    for (int small_row = 0; small_row < 3; ++small_row) {
-        for (int small_col = 0; small_col < 3; ++small_col) {
-            if (small_board_winner(small_row, small_col) == BLANK) {
-                return false; // There's still an empty small board
-            }
-        }
-    }
-    return !is_win(player);
+    if (is_win(player)) return false;
+    return get_valid_moves(player.get_symbol()).empty();
 }
 
-vector<bgf::Move<int>> ultimateBoard::get_valid_moves(int symbol) const {
-    vector<bgf::Move<int>> moves;
+std::unique_ptr<bgf::Board<int>> ultimateBoard::clone() const {
+    return std::make_unique<ultimateBoard>(*this);
+}
 
-    if (next_small_board != -1) {
-        int small_row = next_small_board / 3;
-        int small_col = next_small_board % 3;
-        for (int i = 0; i < 3; ++i) {
-            for (int j = 0; j < 3; ++j) {
-                int x = small_row * 3 + i;
-                int y = small_col * 3 + j;
-                if (board[x][y] == BLANK) {
-                    moves.emplace_back(x, y, symbol);
+std::vector<bgf::Move<int>> ultimateBoard::get_valid_moves(int symbol) const {
+    std::vector<bgf::Move<int>> moves;
+
+    auto add_moves_from_board = [&](int small_row, int small_col) {
+        if (small_board_winner(small_row, small_col) != BLANK ||
+            is_small_board_full(small_row, small_col)) return;
+
+        for (int r = 0; r < 3; ++r) {
+            for (int c = 0; c < 3; ++c) {
+                const int row = small_row * 3 + r;
+                const int col = small_col * 3 + c;
+                if (board[row][col] == BLANK) {
+                    moves.emplace_back(row, col, symbol);
                 }
             }
         }
-    } else {
-        for (int x = 0; x < rows; ++x) {
-            for (int y = 0; y < columns; ++y) {
-                if (board[x][y] == BLANK) {
-                    moves.emplace_back(x, y, symbol);
-                }
-            }
+    };
+
+    if (next_small_board != -1) {
+        const int target_row = next_small_board / 3;
+        const int target_col = next_small_board % 3;
+        const bool target_closed =
+            small_board_winner(target_row, target_col) != BLANK ||
+            is_small_board_full(target_row, target_col);
+        if (!target_closed) {
+            add_moves_from_board(target_row, target_col);
+            return moves;
         }
     }
 
+    for (int r = 0; r < 3; ++r) {
+        for (int c = 0; c < 3; ++c) {
+            add_moves_from_board(r, c);
+        }
+    }
     return moves;
 }
 
-ultimateConsoleUI::ultimateConsoleUI()
-    : bgf::ConsoleUI<int>(9) {
+ultimateConsoleUI::ultimateConsoleUI() : bgf::ConsoleUI<int>(2) {}
+
+std::array<std::shared_ptr<bgf::Player<int>>, 2> ultimateConsoleUI::setup_players() {
+    std::array<std::shared_ptr<bgf::Player<int>>, 2> players;
+    const int symbols[2] = {1, 2};
+    const std::string labels[2] = {"Player 1", "Player 2"};
+
+    for (int i = 0; i < 2; ++i) {
+        const std::string name = prompt_player_name(labels[i]);
+        const bgf::PlayerType type = prompt_player_type(labels[i]);
+        if (type == bgf::PlayerType::RANDOM) {
+            players[i] = std::make_shared<bgf::RandomPlayer<int>>(name, symbols[i]);
+        } else if (type == bgf::PlayerType::AI) {
+            players[i] = std::make_shared<ultimateMinimaxPlayer>(
+                name, symbols[i], symbols[1 - i]);
+        } else {
+            players[i] = std::make_shared<bgf::Player<int>>(
+                name, symbols[i], bgf::PlayerType::HUMAN);
+        }
+    }
+    return players;
 }
 
-array<shared_ptr<bgf::Player<int>>, 2> ultimateConsoleUI::setup_players() {
-    array<shared_ptr<bgf::Player<int>>, 2> players;
+std::optional<bgf::Move<int>> ultimateConsoleUI::get_human_move(
+    const bgf::Player<int>& player) {
+    int row, col;
+    const auto* board = player.get_board_ptr();
 
-    auto create_player = [this](const string& label, int symbol) -> shared_ptr<bgf::Player<int>> {
-        string name = prompt_player_name(label);
-       bgf::PlayerType type = prompt_player_type(label);
+    while (true) {
+        std::cout << "\n" << player.get_name() << " (symbol "
+                  << player.get_symbol() << ") enter row and column (0-8): ";
+        if (!(std::cin >> row >> col)) {
+            std::cin.clear();
+            std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+            std::cout << "Enter two numbers.\n";
+            continue;
+        }
+        if (board && board->in_bounds(row, col) &&
+            board->get_cell(row, col) == 0) {
+            return bgf::Move<int>(row, col, player.get_symbol());
+        }
+        std::cout << "Invalid or occupied cell. Try again.\n";
+    }
+}
 
-        if (type == bgf::PlayerType::HUMAN) {
-            return make_shared<bgf::Player<int>>(name, symbol, type);
-        } 
-        return make_shared<bgf::RandomPlayer<int>>(name, symbol);
-        
+ultimateMinimaxPlayer::ultimateMinimaxPlayer(
+    std::string name, int symbol, int opponent_symbol)
+    : bgf::Player<int>(std::move(name), symbol, bgf::PlayerType::AI),
+      opp_symbol(opponent_symbol) {}
+
+int ultimateMinimaxPlayer::evaluate_board(
+    const bgf::Board<int>& state) const {
+    const auto& cells = state.get_board_matrix();
+    const int mine = symbol;
+    const int theirs = opp_symbol;
+    int score = 0;
+
+    static constexpr int lines[8][6] = {
+        {0,0,0,1,0,2}, {1,0,1,1,1,2}, {2,0,2,1,2,2},
+        {0,0,1,0,2,0}, {0,1,1,1,2,1}, {0,2,1,2,2,2},
+        {0,0,1,1,2,2}, {0,2,1,1,2,0}
     };
-}
-optional<bgf::Move<int>> ultimateConsoleUI::get_human_move(const bgf::Player<int>& player) {
-    int x, y;
-    cout << "\n" << player.get_name() << " (symbol " << player.get_symbol()
-        << "), enter x and y (0 to 8): ";
 
-    while (!(cin >> x >> y) || x < 0 || x > 8 || y < 0 || y > 8) {
-        cin.clear();
-        cin.ignore(numeric_limits<streamsize>::max(), '\n');
-        cout << "Invalid input. Enter x and y (0 to 8): ";
-    }
-
-    return bgf::Move<int>(x, y, player.get_symbol());
-}
-
-ultimateMinimaxPlayer::ultimateMinimaxPlayer(string name, int symbol, int opp_symbol)
-    : bgf::Player<int>(name, symbol, bgf::PlayerType::AI), opp_symbol(opp_symbol) {
-}
-
-// hena bnst5dem clone le kol 7araka badal update w undo
-// 3ashan undo_move bta3 el board bt3mel next_small_board = -1 w da by5arab el simulation
-int ultimateMinimaxPlayer::minimax(const bgf::Board<int>& board, int depth,
-                                   int alpha, int beta, bool is_maximizing) const {
-    bgf::Player<int> me("me", symbol, bgf::PlayerType::AI);         // 3amalna obj lyna
-    bgf::Player<int> opp("opp", opp_symbol, bgf::PlayerType::AI);   // w wa7d ll 5sm
-
-    if (board.is_win(me)) {
-        return 100 + depth;     // kol ma el win a2rab (depth akbar) kol ma a7san
-    }
-    if (board.is_win(opp)) {
-        return -100 - depth;    // lw el 5sm kseb b3mel minus, w el 5asara el ab3a a7san
-    }
-
-    int current = is_maximizing ? symbol : opp_symbol; // lw max yb2a ana ely bel3ab, lw min yb2a el 5sm
-    vector<bgf::Move<int>> moves = board.get_valid_moves(current); // bngeeb kol el 7arakat el mota7a
-
-    // draw aw wasalna lel depth el maximum
-    if (moves.empty() || depth == 0) {
+    auto mini_winner = [&](int br, int bc) {
+        const int sr = br * 3;
+        const int sc = bc * 3;
+        for (const auto& line : lines) {
+            const int a = cells[sr + line[0]][sc + line[1]];
+            const int b = cells[sr + line[2]][sc + line[3]];
+            const int c = cells[sr + line[4]][sc + line[5]];
+            if (a != 0 && a == b && b == c) return a;
+        }
         return 0;
+    };
+    auto mini_full = [&](int br, int bc) {
+        for (int r = 0; r < 3; ++r)
+            for (int c = 0; c < 3; ++c)
+                if (cells[br * 3 + r][bc * 3 + c] == 0) return false;
+        return true;
+    };
+
+    int meta[3][3] = {};
+    for (int br = 0; br < 3; ++br) {
+        for (int bc = 0; bc < 3; ++bc) {
+            const int winner = mini_winner(br, bc);
+            if (winner == mine) {
+                meta[br][bc] = mine;
+                score += 300;
+            } else if (winner == theirs) {
+                meta[br][bc] = theirs;
+                score -= 300;
+            } else if (mini_full(br, bc)) {
+                meta[br][bc] = -1; // tied small board blocks a meta-line
+            } else {
+                for (const auto& line : lines) {
+                    int mine_count = 0;
+                    int their_count = 0;
+                    for (int k = 0; k < 3; ++k) {
+                        const int cell = cells[br * 3 + line[k * 2]]
+                                              [bc * 3 + line[k * 2 + 1]];
+                        if (cell == mine) ++mine_count;
+                        else if (cell == theirs) ++their_count;
+                    }
+                    if (their_count == 0 && mine_count > 0)
+                        score += (mine_count == 2 ? 12 : 1);
+                    else if (mine_count == 0 && their_count > 0)
+                        score -= (their_count == 2 ? 14 : 1);
+                }
+            }
+        }
     }
+
+    for (const auto& line : lines) {
+        int mine_count = 0;
+        int their_count = 0;
+        int tied_count = 0;
+        for (int k = 0; k < 3; ++k) {
+            const int value = meta[line[k * 2]][line[k * 2 + 1]];
+            if (value == mine) ++mine_count;
+            else if (value == theirs) ++their_count;
+            else if (value == -1) ++tied_count;
+        }
+        if (tied_count == 0 && their_count == 0)
+            score += (mine_count == 2 ? 150 : (mine_count == 1 ? 20 : 0));
+        if (tied_count == 0 && mine_count == 0)
+            score -= (their_count == 2 ? 170 : (their_count == 1 ? 22 : 0));
+    }
+
+    return score;
+}
+
+int ultimateMinimaxPlayer::minimax(
+    const bgf::Board<int>& board, int depth, int alpha, int beta,
+    bool is_maximizing) const {
+    const bgf::Player<int> me("AI", symbol, bgf::PlayerType::AI);
+    const bgf::Player<int> opponent("Opponent", opp_symbol, bgf::PlayerType::AI);
+
+    if (board.is_win(me)) return 100000 + depth;
+    if (board.is_win(opponent)) return -100000 - depth;
+    if (board.is_draw(me)) return 0;
+    if (depth == 0) return evaluate_board(board);
+
+    const int current_symbol = is_maximizing ? symbol : opp_symbol;
+    const auto moves = board.get_valid_moves(current_symbol);
+    if (moves.empty()) return 0;
 
     if (is_maximizing) {
-        int best = -1000;
-        for (const auto& m : moves) {                       // hgarab kol el 7arakat el mota7a
-            unique_ptr<bgf::Board<int>> child = board.clone(); // bncopy el board 3ashan mn5arabsh el asly
-            child->update_board(m);                         // bnnafz el 7araka 3ala el nos5a bas
-            best = max(best, minimax(*child, depth - 1, alpha, beta, false)); // a2aren a7san natiga
-            alpha = max(alpha, best);                       // bn7aded a7san 7aga el max 3arfha l7ad dlw2ty
-            if (beta <= alpha) {
-                break;                                      // pruning: el 5sm msh hyseeb el far3 da, f mafeesh fayda nkamel
-            }
+        int best = std::numeric_limits<int>::lowest();
+        for (const auto& move : moves) {
+            auto child = board.clone();
+            if (!child || !child->update_board(move)) continue;
+            best = std::max(best,
+                minimax(*child, depth - 1, alpha, beta, false));
+            alpha = std::max(alpha, best);
+            if (beta <= alpha) break;
         }
         return best;
     }
-    else {
-        int best = 1000;
-        for (const auto& m : moves) {
-            unique_ptr<bgf::Board<int>> child = board.clone();
-            child->update_board(m);
-            best = min(best, minimax(*child, depth - 1, alpha, beta, true)); // el 5sm byakhtar a2al natiga lena
-            beta = min(beta, best);
-            if (beta <= alpha) {
-                break;                                      // pruning: ehna msh hnakhtar el far3 da
-            }
-        }
-        return best;
+
+    int best = std::numeric_limits<int>::max();
+    for (const auto& move : moves) {
+        auto child = board.clone();
+        if (!child || !child->update_board(move)) continue;
+        best = std::min(best,
+            minimax(*child, depth - 1, alpha, beta, true));
+        beta = std::min(beta, best);
+        if (beta <= alpha) break;
     }
+    return best;
 }
 
-optional<bgf::Move<int>> ultimateMinimaxPlayer::choose_move() {
-    const bgf::Board<int>* real_board = get_board_ptr();
-    if (real_board == nullptr) {
-        return nullopt; // bngeeb el board w netakeed enha mawgoda
-    }
+std::optional<bgf::Move<int>> ultimateMinimaxPlayer::choose_move() {
+    const auto* real_board = get_board_ptr();
+    if (!real_board) return std::nullopt;
 
-    vector<bgf::Move<int>> moves = real_board->get_valid_moves(symbol); // el 7arakat el mota7a ely a2dar a3melha
-    if (moves.empty()) {
-        return nullopt;
-    }
+    const auto moves = real_board->get_valid_moves(symbol);
+    if (moves.empty()) return std::nullopt;
 
-    int best_score = -1000; // a7san nateega wselt leha
-    int best_index = 0;     // a7san nateega makanha feen
+    int best_score = std::numeric_limits<int>::lowest();
+    std::optional<bgf::Move<int>> best_move;
 
-    for (int i = 0; i < (int)moves.size(); i++) {               // ngarab kol 7araka
-        unique_ptr<bgf::Board<int>> child = real_board->clone(); // nos5a lel simulation
-        child->update_board(moves[i]);                          // nnafzha 3ala el nos5a
-        int score = minimax(*child, 3, -1000, 1000, false);     // bnfakar 3 mostawyat odam, w b3daha dor el monafes
-                                                                // 3 bas 3ashan el board 81 5ana w mayb2ash be6e2
+    for (const auto& move : moves) {
+        auto child = real_board->clone();
+        if (!child || !child->update_board(move)) continue;
 
-        if (score > best_score) {                               // n2aren kol el mota7 w n5tar el a7san
+        const int score = minimax(*child, SEARCH_DEPTH,
+            std::numeric_limits<int>::lowest(),
+            std::numeric_limits<int>::max(), false);
+        if (score > best_score) {
             best_score = score;
-            best_index = i;
+            best_move = move;
         }
     }
-    return moves[best_index];
-}
-array<shared_ptr<bgf::Player<int>>, 2> ultimateConsoleUI::setup_players() {
-    array<shared_ptr<bgf::Player<int>>, 2> players; // n3mel la3been
-    int symbols[2] = { 1, 2 };                      // el symbols lazem tkon mo5talfa 3an BLANK
-    string labels[2] = { "Player 1", "Player 2" };
-
-    for (int i = 0; i < 2; i++) {
-        string name = prompt_player_name(labels[i]);         // bns2al 3n el asm
-        bgf::PlayerType type = prompt_player_type(labels[i]);
-
-        if (type == bgf::PlayerType::RANDOM) {               // bn5tar type
-            players[i] = make_shared<bgf::RandomPlayer<int>>(name, symbols[i]); // computer random
-        }
-        else if (type == bgf::PlayerType::AI) {
-            players[i] = make_shared<ultimateMinimaxPlayer>(name, symbols[i], symbols[1 - i]); // ai, w bnb3tlo symbol el 5sm
-        }
-        else {
-            players[i] = make_shared<bgf::Player<int>>(name, symbols[i], bgf::PlayerType::HUMAN); // human
-        }
-    }
-    return players; // el function el adema kant mabtrg3sh 7aga
+    return best_move;
 }
