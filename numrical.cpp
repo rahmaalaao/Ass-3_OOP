@@ -1,9 +1,14 @@
 #include "numrical.h"
 #include <iostream>
 #include <limits>
+#include <algorithm>
+#include <utility>
 using namespace std;
 
 NumericalBoard::NumericalBoard() : bgf::Board<int>(3, 3, 0) {}
+std::unique_ptr<bgf::Board<int>> NumericalBoard::clone() const {
+    return std::make_unique<NumericalBoard>(*this);
+}
 
 bool NumericalBoard::update_board(const bgf::Move<int>& move) {
     int x = move.get_x();
@@ -76,17 +81,152 @@ vector<bgf::Move<int>> NumericalBoard::get_valid_moves(int symbol) const {
 }
 
 
+
+NumericalMinimaxPlayer::NumericalMinimaxPlayer(std::string name, int symbol)
+    : bgf::Player<int>(std::move(name), symbol, bgf::PlayerType::AI) {}
+
+int NumericalMinimaxPlayer::opponent_symbol() const {
+    return (symbol % 2 == 1) ? 2 : 1;
+}
+
+int NumericalMinimaxPlayer::evaluate_board(
+    const bgf::Board<int>& state, bool is_maximizing) const {
+    const auto& cells = state.get_board_matrix();
+    std::set<int> used;
+    for (const auto& row : cells) {
+        for (int value : row) {
+            if (value != 0) used.insert(value);
+        }
+    }
+
+    static constexpr int lines[8][6] = {
+        {0,0,0,1,0,2}, {1,0,1,1,1,2}, {2,0,2,1,2,2},
+        {0,0,1,0,2,0}, {0,1,1,1,2,1}, {0,2,1,2,2,2},
+        {0,0,1,1,2,2}, {0,2,1,1,2,0}
+    };
+
+    const int next_symbol = is_maximizing ? symbol : opponent_symbol();
+    int score = 0;
+
+    // A line with one empty cell may be an immediate win for the player
+    // who owns the required odd/even number.
+    for (const auto& line : lines) {
+        int sum = 0;
+        int empty_count = 0;
+        for (int k = 0; k < 3; ++k) {
+            const int value = cells[line[k * 2]][line[k * 2 + 1]];
+            if (value == 0) ++empty_count;
+            else sum += value;
+        }
+
+        if (empty_count == 1) {
+            const int needed = 15 - sum;
+            if (needed >= 1 && needed <= 9 && used.count(needed) == 0) {
+                const bool ai_owns_number = (needed % 2) == (symbol % 2);
+                const bool can_play_now = (needed % 2) == (next_symbol % 2);
+                if (ai_owns_number) score += can_play_now ? 2500 : 350;
+                else score -= can_play_now ? 2500 : 350;
+            }
+        }
+    }
+
+    // The center 5 participates in four winning lines, so value controlling it.
+    if (cells[1][1] == 5) {
+        score += (symbol % 2 == 1) ? 30 : -30;
+    } else if (cells[1][1] == 0 && used.count(5) == 0) {
+        const bool odd_player_moves_now = (next_symbol % 2 == 1);
+        if (odd_player_moves_now) {
+            score += (symbol % 2 == 1)
+                ? (is_maximizing ? 20 : -10)
+                : (is_maximizing ? -20 : 10);
+        }
+    }
+
+    return score;
+}
+
+int NumericalMinimaxPlayer::minimax(
+    const bgf::Board<int>& board, int depth, int alpha, int beta,
+    bool is_maximizing) const {
+    const bgf::Player<int> me("AI", symbol, bgf::PlayerType::AI);
+    const bgf::Player<int> opponent("Opponent", opponent_symbol(),
+                                    bgf::PlayerType::HUMAN);
+
+    if (board.is_win(me)) {
+        // is_maximizing means the opponent just made the previous move.
+        return is_maximizing ? -100000 - depth : 100000 + depth;
+    }
+    if (board.is_draw(me)) return 0;
+    if (depth == 0) return evaluate_board(board, is_maximizing);
+
+    const int current_symbol = is_maximizing ? symbol : opponent_symbol();
+    const auto moves = board.get_valid_moves(current_symbol);
+    if (moves.empty()) return 0;
+
+    if (is_maximizing) {
+        int best = std::numeric_limits<int>::lowest();
+        for (const auto& move : moves) {
+            auto child = board.clone();
+            if (!child || !child->update_board(move)) continue;
+            best = std::max(best,
+                minimax(*child, depth - 1, alpha, beta, false));
+            alpha = std::max(alpha, best);
+            if (beta <= alpha) break;
+        }
+        return best;
+    }
+
+    int best = std::numeric_limits<int>::max();
+    for (const auto& move : moves) {
+        auto child = board.clone();
+        if (!child || !child->update_board(move)) continue;
+        best = std::min(best,
+            minimax(*child, depth - 1, alpha, beta, true));
+        beta = std::min(beta, best);
+        if (beta <= alpha) break;
+    }
+    return best;
+}
+
+std::optional<bgf::Move<int>> NumericalMinimaxPlayer::choose_move() {
+    const auto* real_board = get_board_ptr();
+    if (!real_board) return std::nullopt;
+
+    const auto moves = real_board->get_valid_moves(symbol);
+    if (moves.empty()) return std::nullopt;
+
+    int best_score = std::numeric_limits<int>::lowest();
+    std::optional<bgf::Move<int>> best_move;
+    for (const auto& move : moves) {
+        auto child = real_board->clone();
+        if (!child || !child->update_board(move)) continue;
+
+        const int score = minimax(*child, SEARCH_DEPTH,
+            std::numeric_limits<int>::lowest(),
+            std::numeric_limits<int>::max(), false);
+        if (score > best_score) {
+            best_score = score;
+            best_move = move;
+        }
+    }
+    return best_move;
+}
 NumericalUI::NumericalUI() : bgf::ConsoleUI<int>(3) {}
 
 array<shared_ptr<bgf::Player<int>>, 2> NumericalUI::setup_players() {
-    auto create_player = [this](const string& label, int symbol) -> shared_ptr<bgf::Player<int>> {
-        string name = prompt_player_name(label);
-        bgf::PlayerType type = prompt_player_type(label);
+    auto create_player = [this](const std::string& label, int symbol)
+        -> std::shared_ptr<bgf::Player<int>> {
+        const std::string name = prompt_player_name(label);
+        const bgf::PlayerType type = prompt_player_type(label);
 
         if (type == bgf::PlayerType::HUMAN) {
-            return make_shared<bgf::Player<int>>(name, symbol, bgf::PlayerType::HUMAN);
+            return std::make_shared<bgf::Player<int>>(
+                name, symbol, bgf::PlayerType::HUMAN);
         }
-        return make_shared<bgf::RandomPlayer<int>>(name, symbol);
+        if (type == bgf::PlayerType::AI) {
+            return std::make_shared<NumericalMinimaxPlayer>(name, symbol);
+        }
+        return std::make_shared<bgf::RandomPlayer<int>>(name, symbol);
     };
 
     return {

@@ -159,7 +159,7 @@ int main()
                   << "5. Misère XO\n"
                   << "6. Diamond\n"
                   << "7. 4×4_Game\n"
-                  << "8. Pyramid_Game\n"
+                  << "8. Pyramid_Gambe\n"
                   << "9. Numerical XO\n"
                   << "10. Obstacle XO\n"
                   << "11. Ultimate XO\n"
