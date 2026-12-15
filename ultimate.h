@@ -11,6 +11,7 @@ class ultimateBoard : public bgf::Board<int> {
 private:
     static constexpr int BLANK = 0;
 
+    int next_small_board = -1;
     int small_board_winner(int row, int col) const;
     bool is_small_board_full(int row, int col) const;
 
@@ -36,7 +37,7 @@ public:
 
 class ultimateMinimaxPlayer : public bgf::Player<int> {
 private:
-    static constexpr int SEARCH_DEPTH = 2;
+    static constexpr int SEARCH_DEPTH = 3;
     int opp_symbol;
 
     int minimax(const bgf::Board<int>& board, int depth,
