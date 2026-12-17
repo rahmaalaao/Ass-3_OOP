@@ -1,0 +1,84 @@
+@startuml
+title CS213 Assignment 3 - Framework and Classic X-O
+skinparam classAttributeIconSize 0
+hide empty members
+package "Framework (bgf)" {
+ abstract class "Board<T>" as Board {
+  # board : vector<vector<T>>
+  # rows, columns, n_moves : int
+  + update_board(move) : bool
+  + is_win(player) : bool
+  + is_draw(player) : bool
+  + is_lose(player) : bool
+  + get_valid_moves(symbol)
+  + clone(), undo_move(move)
+ }
+ class "Player<T>" as Player {
+  # name : string
+  # symbol : T
+  # type : PlayerType
+  - boardPtr : Board<T> const*
+  + choose_move() : optional<Move<T>>
+ }
+ class "RandomPlayer<T>" as RandomPlayer { + choose_move() }
+ abstract class "UI<T>" as UI {
+  + setup_players()
+  + get_human_move(player)
+  + display_board_matrix(matrix)
+  + display_message(message)
+ }
+ abstract class "ConsoleUI<T>" as ConsoleUI { + ASCII display and prompts }
+ class "Move<T>" as Move {
+  # x, y : int
+  # symbol : T
+  # origin : optional<pair<int,int>>
+  + has_origin(), get_origin()
+ }
+ class "GameEngine<T>" as Engine {
+  - current_turn : int
+  - status : GameStatus
+  + run()
+  + submit_move(move) : bool
+  + step_ai() : bool
+ }
+}
+package "Provided Classic X-O" {
+ class XOBoard
+ class XOMinimaxPlayer { + choose_move() }
+ class XOConsoleUI
+}
+Board <|-- XOBoard
+Player <|-- RandomPlayer
+Player <|-- XOMinimaxPlayer
+UI <|-- ConsoleUI
+ConsoleUI <|-- XOConsoleUI
+Engine "1" --> "1" Board : boardPtr
+Engine "1" --> "2" Player : players
+Engine "1" --> "0..1" UI : ui (null for native GUI)
+Player --> "0..1" Board : read-only boardPtr
+Engine ..> Move : submits
+@enduml
+
+@startuml
+title GUI turn and optional AI reply
+actor Human
+participant WindowsGUI
+participant "GameEngine<T>" as Engine
+participant "Board<T>" as Board
+participant "Computer Player" as AI
+Human -> WindowsGUI : click / select move
+WindowsGUI -> Board : get_valid_moves(symbol)
+WindowsGUI -> Engine : submit_move(move)
+Engine -> Board : update_board(move)
+Engine -> Board : is_win / is_lose / is_draw
+Engine --> WindowsGUI : current status and board
+WindowsGUI --> Human : redraw board
+opt next player is computer
+  WindowsGUI -> Engine : step_ai()
+  Engine -> AI : choose_move()
+  AI -> Board : get_valid_moves(symbol)
+  AI --> Engine : selected move
+  Engine -> Board : update_board(move)
+  Engine --> WindowsGUI : updated status and board
+end
+@enduml
